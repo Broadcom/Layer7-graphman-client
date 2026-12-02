@@ -2,7 +2,7 @@
     "credentials": {
         "default": {
             "username": "admin",
-            "password": "7layer",
+            "password": "",
             "keyFilename": null,
             "certFilename": null,
             "keyPassphrase": null
@@ -14,7 +14,7 @@
             "host": "localhost",
             "port": 3128,
             "credential": null,
-            "options" : {
+            "options": {
                 "timeout": 30000,
                 "keepAlive": true,
                 "maxSockets": 10,
@@ -27,13 +27,14 @@
             "address": "https://localhost:8443/graphman",
             "credential": "default",
             "rejectUnauthorized": true,
-            "passphrase": "7layer",
+            "passphrase": null,
             "allowMutations": false,
             "proxy": null
         }
     },
     "options": {
         "log": "info",
+        "logSink": "stdout",
         "schema": null,
         "excludeDeprecatedFields": true,
         "policyCodeFormat": "xml",

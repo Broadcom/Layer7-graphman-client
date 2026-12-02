@@ -23,40 +23,40 @@ pipeline {
         // Default gateway
         string(name: 'VAR_default_gateway_address', defaultValue: 'https://localhost:8443/graphman', description: 'Default gateway address. Leave empty to skip default config update.')
         string(name: 'VAR_default_gateway_username', defaultValue: 'admin', description: 'Default gateway username')
-        password(name: 'VAR_default_gateway_password', defaultValue: '7layer', description: 'Default gateway password')
+        password(name: 'VAR_default_gateway_password', defaultValue: '', description: 'Default gateway password')
         booleanParam(name: 'VAR_default_gateway_reject_unauthorized', defaultValue: false, description: 'Default gateway TLS rejectUnauthorized')
         booleanParam(name: 'VAR_default_gateway_allow_mutations', defaultValue: true, description: 'Default gateway allowMutations')
-        password(name: 'VAR_default_gateway_passphrase', defaultValue: '7layer', description: 'Optional: Default gateway passphrase (e.g. for admin key)')
+        password(name: 'VAR_default_gateway_passphrase', defaultValue: '', description: 'Optional: Default gateway passphrase (e.g. for admin key)')
 
         // Source gateway
         string(name: 'VAR_source_gateway_address', defaultValue: 'https://localhost:8443/graphman', description: 'Source gateway address. Leave empty to skip source config update.')
         string(name: 'VAR_source_gateway_username', defaultValue: 'admin', description: 'Source gateway username')
-        password(name: 'VAR_source_gateway_password', defaultValue: '7layer', description: 'Source gateway password')
+        password(name: 'VAR_source_gateway_password', defaultValue: '', description: 'Source gateway password')
         booleanParam(name: 'VAR_source_gateway_reject_unauthorized', defaultValue: false, description: 'Source gateway TLS rejectUnauthorized')
         booleanParam(name: 'VAR_source_gateway_allow_mutations', defaultValue: true, description: 'Source gateway allowMutations')
-        password(name: 'VAR_source_gateway_passphrase', defaultValue: '7layer', description: 'Optional: Source gateway passphrase (e.g. for admin key)')
+        password(name: 'VAR_source_gateway_passphrase', defaultValue: '', description: 'Optional: Source gateway passphrase (e.g. for admin key)')
 
         // Target gateway
         string(name: 'VAR_target_gateway_address', defaultValue: 'https://localhost:8443/graphman', description: 'Target gateway address. Leave empty to skip target config update.')
         string(name: 'VAR_target_gateway_username', defaultValue: 'admin', description: 'Target gateway username')
-        password(name: 'VAR_target_gateway_password', defaultValue: '7layer', description: 'Target gateway password')
+        password(name: 'VAR_target_gateway_password', defaultValue: '', description: 'Target gateway password')
         booleanParam(name: 'VAR_target_gateway_reject_unauthorized', defaultValue: false, description: 'Target gateway TLS rejectUnauthorized')
         booleanParam(name: 'VAR_target_gateway_allow_mutations', defaultValue: true, description: 'Target gateway allowMutations')
-        password(name: 'VAR_target_gateway_passphrase', defaultValue: '7layer', description: 'Optional: Target gateway passphrase (e.g. for admin key)')
+        password(name: 'VAR_target_gateway_passphrase', defaultValue: '', description: 'Optional: Target gateway passphrase (e.g. for admin key)')
 
         // http Proxy Server
         string(name: 'VAR_http_agent_type', defaultValue: 'http', description: 'default http proxy type')
         string(name: 'VAR_http_proxy_host', defaultValue: 'localhost', description: 'default http proxy server address')
         string(name: 'VAR_http_proxy_port', defaultValue: '3128', description: 'default http proxy port')
         string(name: 'VAR_http_proxy_username', defaultValue: 'root', description: 'http proxy username')
-        password(name: 'VAR_http_password', defaultValue: '7layer', description: 'http proxy password')
+        password(name: 'VAR_http_password', defaultValue: '', description: 'http proxy password')
 
         // socks Proxy Server
         string(name: 'VAR_socks_agent_type', defaultValue: 'socks', description: 'default socks proxy type')
         string(name: 'VAR_socks_proxy_host', defaultValue: 'localhost', description: 'default socks proxy server address')
         string(name: 'VAR_socks_proxy_port', defaultValue: '1080', description: 'default socks proxy port')
         string(name: 'VAR_socks_proxy_username', defaultValue: 'root', description: 'socks proxy username')
-        password(name: 'VAR_socks_password', defaultValue: '7layer', description: 'socks proxy password')
+        password(name: 'VAR_socks_password', defaultValue: '', description: 'socks proxy password')
     }
     stages {
         stage('Checkout') {
