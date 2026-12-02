@@ -4953,7 +4953,7 @@
 											"basic": [
 												{
 													"key": "password",
-													"value": "7layer",
+													"value": "",
 													"type": "string"
 												},
 												{
@@ -6652,7 +6652,7 @@
 		"basic": [
 			{
 				"key": "password",
-				"value": "7layer",
+				"value": "",
 				"type": "string"
 			},
 			{

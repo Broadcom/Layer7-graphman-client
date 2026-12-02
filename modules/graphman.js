@@ -455,7 +455,7 @@ function makeCredentials(credentials) {
     if (!Object.keys(credentials).length) {
         credentials["default"] = {
             "username": "admin",
-            "password": "7layer",
+            "password": "",
             "keyFilename": null,
             "certFilename": null,
             "keyPassphrase": null
@@ -498,7 +498,7 @@ function makeGateways(gateways) {
             "address": "https://localhost:8443/graphman",
             "credential": "default",
             "rejectUnauthorized": true,
-            "passphrase": "7layer",
+            "passphrase": null,
             "allowMutations": false
         };
     }

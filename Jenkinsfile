@@ -29,13 +29,13 @@ pipeline {
         )
         string(name: 'VAR_default_gateway_address', defaultValue: 'https://localhost:8443/graphman', description: 'Default gateway address for Jest tests.')
         string(name: 'VAR_default_gateway_username', defaultValue: 'admin', description: 'Default gateway username for Jest tests.')
-        password(name: 'VAR_default_gateway_password', defaultValue: '7layer', description: 'Default gateway password for Jest tests.')
+        password(name: 'VAR_default_gateway_password', defaultValue: '', description: 'Default gateway password for Jest tests.')
         string(name: 'VAR_source_gateway_address', defaultValue: 'https://localhost:8443/graphman', description: 'Source gateway address for Jest tests.')
         string(name: 'VAR_source_gateway_username', defaultValue: 'admin', description: 'Source gateway username for Jest tests.')
-        password(name: 'VAR_source_gateway_password', defaultValue: '7layer', description: 'Source gateway password for Jest tests.')
+        password(name: 'VAR_source_gateway_password', defaultValue: '', description: 'Source gateway password for Jest tests.')
         string(name: 'VAR_target_gateway_address', defaultValue: 'https://localhost:8443/graphman', description: 'Target gateway address for Jest tests.')
         string(name: 'VAR_target_gateway_username', defaultValue: 'admin', description: 'Target gateway username for Jest tests.')
-        password(name: 'VAR_target_gateway_password', defaultValue: '7layer', description: 'Target gateway password for Jest tests.')
+        password(name: 'VAR_target_gateway_password', defaultValue: '', description: 'Target gateway password for Jest tests.')
     }
     stages {
         stage('Update Java') {
