@@ -4,10 +4,15 @@
     "description": "Layer7 API Gateway Graphman Client",
     "main": "modules/main.js",
     "scripts": {
-        "test": "jest --forceExit"
+        "test": "jest --runInBand",
+        "test:watch": "jest --runInBand --watch",
+        "test:coverage": "jest --runInBand --coverage",
+        "test:verbose": "jest -runInBand --verbose",
+        "test:report": "jest -runInBand --reporters=default --reporters=jest-html-reporters",
+        "test:ci": "jest --runInBand --ci --coverage --maxWorkers=2 --reporters=default --reporters=jest-junit"
     },
-    "repository": "https://github.com/Layer7-Community/graphman-client",
-    "homepage": "https://github.com/Layer7-Community/graphman-client#readme",
+    "repository": "https://github.com/Broadcom/Layer7-graphman-client",
+    "homepage": "https://github.com/Broadcom/Layer7-graphman-client#readme",
     "bin": {
         "graphman": "./cli-main.js"
     },
@@ -18,10 +23,12 @@
     "author": "Layer7",
     "license": "SEE LICENSE IN LICENSE.md",
     "devDependencies": {
-        "ajv": "^8.18.0",
-        "jest": "^29.7.0"
+        "jest": "^29.7.0",
+        "jest-html-reporters": "^3.1.7",
+        "jest-junit": "^16.0.0"
     },
     "optionalDependencies": {
+        "ajv": "^8.18.0",
         "diff": "^5.2.0"
     },
     "engines": {

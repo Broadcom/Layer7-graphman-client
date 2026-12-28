@@ -1,9 +1,9 @@
-// Copyright (c) 2025 Broadcom Inc. and its subsidiaries. All Rights Reserved.
+// Copyright (c) 2026 Broadcom Inc. and its subsidiaries. All Rights Reserved.
 
 const PACKAGE = require("../package.json");
-const SCHEMA_VERSION = "v11.2.1";
-const SCHEMA_VERSIONS = ["v11.2.1", "v11.2.0", "v11.1.3", "v11.1.2", "v11.1.1"];
-const ORDERED_SCHEMA_VERSIONS = ["v11.1.1", "v11.1.2", "v11.1.3", "v11.2.0", "v11.2.1"];
+const SCHEMA_VERSION = "v11.2.2";
+const SCHEMA_VERSIONS = ["v11.2.2", "v11.2.1", "v11.2.0", "v11.1.5", "v11.1.4", "v11.1.3", "v11.1.2", "v11.1.1"];
+const ORDERED_SCHEMA_VERSIONS = ["v11.1.1", "v11.1.2", "v11.1.3", "v11.1.4", "v11.1.5", "v11.2.0", "v11.2.1", "v11.2.2"];
 
 const SUPPORTED_OPERATIONS = [
     "version", "describe",
@@ -14,10 +14,13 @@ const SUPPORTED_OPERATIONS = [
     "config"
 ];
 
-const SUPPORTED_EXTENSIONS = ["pre-request", "post-export", "pre-import", "post-revise", "multiline-text-diff", "policy-code-validator"];
+const SUPPORTED_EXTENSIONS = ["pre-request", "post-export", "pre-import", "post-revise", "post-renew", "multiline-text-diff", "policy-code-validator", "https-proxy"];
 const SCHEMA_FEATURE_LIST = {
+    "v11.2.2": ["mappings", "mappings-source", "policy-as-code"],
     "v11.2.1": ["mappings", "mappings-source", "policy-as-code"],
     "v11.2.0": ["mappings", "mappings-source", "policy-as-code"],
+    "v11.1.5": ["mappings", "mappings-source", "policy-as-code"],
+    "v11.1.4": ["mappings", "mappings-source", "policy-as-code"],
     "v11.1.3": ["mappings", "mappings-source", "policy-as-code"],
     "v11.1.2": ["mappings", "mappings-source", "policy-as-code"],
     "v11.1.00": ["mappings", "mappings-source", "policy-as-code"],
@@ -33,6 +36,12 @@ const SUPPORTED_REQUEST_LEVEL_OPTIONS = [
 ];
 
 const utils = require("./graphman-utils");
+
+// features that are available from the given schema version onwards
+const SCHEMA_FEATURE_SINCE = {
+    "standard-mutations": utils.STANDARD_MUTATIONS_SINCE,
+    "revisions-selector": utils.REVISIONS_SELECTOR_SINCE
+}
 const hutils = require("./http-utils");
 const gqlschema = require("./graphql-schema");
 
@@ -57,17 +66,27 @@ module.exports = {
         config.options = makeOptions(config.options || {});
         Object.assign(config.options, params.options);
 
-        // set the client log level
+        // set the client log level and sink
         utils.logAt(config.options.log);
+        utils.logTo(config.options.logSink);
 
         config.credentials = makeCredentials(config.credentials || {});
+        config.proxies = makeProxies(config.proxies || {});
         config.gateways = makeGateways(config.gateways || {});
+
 
         // override configured gateway details using params if specified
         if (params.gateways) Object.keys(params.gateways).forEach(key => {
             const gateway = params.gateways[key];
             config.gateways[key] = config.gateways[key] || {};
             Object.assign(config.gateways[key], gateway);
+        });
+
+        // override configured credentials details using params if specified
+        if (params.credentials) Object.keys(params.credentials).forEach(key =>{
+            const credential = params.credentials[key];
+            config.credentials[key] = config.credentials[key] || {};
+            Object.assign(config.credentials[key], credential);
         });
 
         config.version = "v" + PACKAGE.version;
@@ -85,6 +104,7 @@ module.exports = {
     defaultConfiguration: function () {
         return {
             credentials: makeCredentials({}),
+            proxies: makeProxies({}),
             gateways: makeGateways({}),
             options: makeOptions({})
         }
@@ -98,6 +118,20 @@ module.exports = {
         const obj = name ? Object.assign({name: name}, this.configuration().gateways[name]) : null;
         if (obj && obj.credential) {
             obj["credentialRef"] = this.configuration().credentials[obj.credential];
+        }
+
+        return obj;
+    },
+
+    proxyConfiguration: function (name) {
+        const config = this.configuration();
+        const obj = name ? Object.assign({name: name}, config.proxies[name]) : null;
+        if (!obj) {
+            return null;
+        }
+
+        if (obj.credential) {
+            obj["credentialRef"] = config.credentials[obj.credential];
         }
 
         return obj;
@@ -139,7 +173,31 @@ module.exports = {
             }
         });
 
+        this.mutationFieldNamesByPattern(pattern).forEach(item => {
+            if (!result.includes(item)) {
+                result.push(item);
+            }
+        });
+
         return result;
+    },
+
+    mutationFieldInfo: function (name) {
+        const mutationInfo = this.metadata.types["Mutation"];
+        return mutationInfo ? mutationInfo.fields.find(x => x.name === name) : undefined;
+    },
+
+    mutationFieldNamesByPattern: function (pattern) {
+        if (!this.supportsFeature("standard-mutations")) return [];
+
+        const mutationInfo = this.metadata.types["Mutation"];
+        const regex = "^" + pattern.replaceAll("*", ".*") + "$";
+        // only the standard plural-based mutations (setXxx/updateXxx/deleteXxx) can be described/generated
+        const pluralNames = Object.keys(this.schemaMetadata().bundleTypes).map(x => x.toLowerCase());
+        const isStandard = field => (field.args || []).some(arg => arg.name === "input") &&
+            ["set", "update", "delete"].some(verb => field.name.startsWith(verb) &&
+                pluralNames.includes(field.name.substring(verb.length).toLowerCase()));
+        return mutationInfo.fields.filter(x => x.name.match(regex) && isStandard(x)).map(x => x.name);
     },
 
     typeInfoByTypeName: function (name) {
@@ -158,7 +216,15 @@ module.exports = {
         this.metadata = gqlschema.build(this.loadedConfig.version, this.loadedConfig.schemaVersion, true);
     },
 
+    isSchemaVersionAtLeast: function (schemaVersion, minimumVersion) {
+        return utils.isSchemaVersionAtLeast(schemaVersion, minimumVersion);
+    },
+
     supportsFeature: function (featureName) {
+        if (SCHEMA_FEATURE_SINCE[featureName]) {
+            return utils.isSchemaVersionAtLeast(this.loadedConfig.schemaVersion, SCHEMA_FEATURE_SINCE[featureName]);
+        }
+
         const list = SCHEMA_FEATURE_LIST[this.loadedConfig.schemaVersion]||[];
         return list.includes(featureName);
     },
@@ -221,6 +287,10 @@ module.exports = {
             attachCredential(req, gateway, "<local>");
         }
 
+        if (gateway.proxy) {
+            req.proxy = this.proxyConfiguration(gateway.proxy);
+        }
+
         const globalOptions = this.loadedConfig && this.loadedConfig.options ? this.loadedConfig.options : {};
         if (globalOptions.caFilename) {
             // Trusted CA certificate(s) for server verification (PEM; file may contain multiple certs).
@@ -238,8 +308,16 @@ module.exports = {
      * @param callback
      */
     invoke: function (options, opContext, callback) {
+
+        if (options.proxy) {
+            options.agent = utils.extension("http-proxy").apply(options.proxy, opContext);
+            options.proxy = null;
+        }
+
         options = utils.extension("pre-request").apply(options, opContext);
-        const req = ((!options.protocol||options.protocol === 'https'||options.protocol === 'https:') ? https : http).request(options, function(response) {
+        const isHttps = !options.protocol || options.protocol === 'https' || options.protocol === 'https:';
+
+        const req = (isHttps ? https : http).request(options, function(response) {
             let respInfo = {initialized: false, chunks: []};
 
             response.on('data', function (chunk) {
@@ -256,25 +334,38 @@ module.exports = {
 
             response.on('end', function () {
                 let data = Buffer.concat(respInfo.chunks);
+                let jsonData, parts = null;
 
-                if (respInfo.contentType.startsWith('application/json')) {
-                    const jsonData = JSON.parse(data.toString('utf-8'));
-                    utils.debug("graphman http response", jsonData);
-                    callback(jsonData, null, opContext);
-                } else if (respInfo.contentType.startsWith('multipart/')) {
-                    utils.debug("graphman http multipart response");
-                    let parts = hutils.readParts(data, respInfo.boundary);
-                    callback(JSON.parse(parts[0].data), parts, opContext);
-                } else {
-                    utils.info("unexpected graphman http response");
-                    utils.info(data.toString('utf-8'));
-                    callback({errors: "no valid response from graphman"}, null, opContext);
+                try {
+                    if (!respInfo.initialized) {
+                        utils.info("empty graphman http response, status=" + response.statusCode);
+                        jsonData = {errors: "no valid response from graphman"};
+                    } else if (respInfo.contentType.startsWith('application/json')) {
+                        jsonData = JSON.parse(data.toString('utf-8'));
+                        utils.debug("graphman http response", jsonData);
+                    } else if (respInfo.contentType.startsWith('multipart/')) {
+                        utils.debug("graphman http multipart response");
+                        parts = hutils.readParts(data, respInfo.boundary);
+                        jsonData = JSON.parse(parts[0].data);
+                    } else {
+                        utils.info("unexpected graphman http response");
+                        utils.info(data.toString('utf-8'));
+                        jsonData = {errors: "no valid response from graphman"};
+                    }
+                } catch (err) {
+                    process.exitCode = 1;
+                    utils.error(`unable to process the graphman response: ${err.message}`);
+                    utils.logAdditionalErrorDetails(err);
+                    return;
                 }
+
+                callback(jsonData, parts, opContext);
             });
         });
 
         req.on('error', (err) => {
-            utils.warn(`error encountered while processing the graphman request: ${err.message}`);
+            process.exitCode = 1;
+            utils.error(`error encountered while processing the graphman request: ${err.message}`);
             utils.logAdditionalErrorDetails(err);
         });
 
@@ -351,11 +442,12 @@ function loadConfig(configFile) {
 function makeOptions(options) {
     return Object.assign({
         "log": "info",
+        "logSink": "stdout",
         "schema": SCHEMA_VERSION,
         "policyCodeFormat": "xml",
         "keyFormat": "p12",
         "caFilename": null,
-        "extensions": ["pre-request", "post-export", "pre-import", "post-revise"]
+        "extensions": ["pre-request", "post-export", "pre-import", "post-revise", "post-renew", "http-proxy"]
     }, options);
 }
 
@@ -363,7 +455,7 @@ function makeCredentials(credentials) {
     if (!Object.keys(credentials).length) {
         credentials["default"] = {
             "username": "admin",
-            "password": "7layer",
+            "password": "",
             "keyFilename": null,
             "certFilename": null,
             "keyPassphrase": null
@@ -373,6 +465,32 @@ function makeCredentials(credentials) {
     return credentials;
 }
 
+function makeProxies(proxies) {
+    //populate default proxy if no proxy profiles are defined
+    if (!Object.keys(proxies).length) {
+        proxies['default'] = {
+            "agentType": "http",
+            "host": "localhost",
+            "port": 3128,
+            "credential": null,
+            "options" : {
+                "timeout": 30000,
+                "keepAlive": true,
+                "maxSockets": 10,
+                "rejectUnauthorized": false
+            }
+        };
+    }
+
+    // define entry for default proxy for error reporting
+    if (!proxies['default']) {
+        proxies['default'] = {};
+    }
+    // No hard default; just ensure each proxy knows its name if useful
+    Object.entries(proxies).forEach(([key, item]) => item['name'] = key);
+    return proxies;
+}
+
 function makeGateways(gateways) {
     // populate default gateway if no gateway profiles are defined
     if (!Object.keys(gateways).length) {
@@ -380,7 +498,7 @@ function makeGateways(gateways) {
             "address": "https://localhost:8443/graphman",
             "credential": "default",
             "rejectUnauthorized": true,
-            "passphrase": "7layer",
+            "passphrase": null,
             "allowMutations": false
         };
     }

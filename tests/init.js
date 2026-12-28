@@ -1,11 +1,11 @@
-// Copyright (c) 2025 Broadcom Inc. and its subsidiaries. All Rights Reserved.
+// Copyright (c) 2026 Broadcom Inc. and its subsidiaries. All Rights Reserved.
 
 const fs = require('fs');
 
 // package.json
 const pkgFile = "package.json";
 const pkg = JSON.parse(String(fs.readFileSync(pkgFile)));
-pkg.scripts.test = "jest";
+pkg.scripts.test = "jest --runInBand";
 fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 4));
 
 // graphman.configuration
