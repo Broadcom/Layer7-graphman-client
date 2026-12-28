@@ -81,8 +81,8 @@ describe("standard mutation details in the schema metadata", () => {
         expect(hasPartialInputs(metadata)).toBe(false);
     });
 
-    test("v11.2.2 metadata captures the mutation details", () => {
-        const metadata = rebuild("v11.2.2");
+    test.each(["v11.2.2", "v11.2.3"])("%s metadata captures the mutation details", version => {
+        const metadata = rebuild(version);
 
         expect(metadata.types["Mutation"].fields.length).toBeGreaterThan(0);
         expect(hasPartialInputs(metadata)).toBe(true);
