@@ -2,25 +2,39 @@
     "credentials": {
         "default": {
             "username": "admin",
-            "password": "7layer",
+            "password": "",
             "keyFilename": null,
             "certFilename": null,
             "keyPassphrase": null
         }
     },
-
+    "proxies": {
+        "default": {
+            "agentType": "http",
+            "host": "localhost",
+            "port": 3128,
+            "credential": null,
+            "options": {
+                "timeout": 30000,
+                "keepAlive": true,
+                "maxSockets": 10,
+                "rejectUnauthorized": false
+            }
+        }
+    },
     "gateways": {
         "default": {
             "address": "https://localhost:8443/graphman",
             "credential": "default",
             "rejectUnauthorized": true,
-            "passphrase": "7layer",
-            "allowMutations": false
+            "passphrase": null,
+            "allowMutations": false,
+            "proxy": null
         }
     },
-
     "options": {
         "log": "info",
+        "logSink": "stdout",
         "schema": null,
         "excludeDeprecatedFields": true,
         "policyCodeFormat": "xml",
@@ -30,7 +44,9 @@
             "pre-request",
             "post-export",
             "pre-import",
-            "post-revise"
+            "post-revise",
+            "post-renew",
+            "http-proxy"
         ]
     }
 }

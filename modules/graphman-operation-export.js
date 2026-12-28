@@ -1,15 +1,18 @@
-// Copyright (c) 2025 Broadcom Inc. and its subsidiaries. All Rights Reserved.
+// Copyright (c) 2026 Broadcom Inc. and its subsidiaries. All Rights Reserved.
 
 const utils = require("./graphman-utils");
 const butils = require("./graphman-bundle");
 const graphman = require("./graphman");
 const gql = require("./graphql-query");
+const summary = require("./graphman-summary");
 
 module.exports = {
     /**
      * Exports gateway configuration using a specified query. If the query doesn't exist, client tries to generate a query dynamically.
      * @param params
-     * @param params.using query
+     * @param params.query query (alias: params.using, deprecated)
+     * @param params.queries two or more query names to be combined into a single composite query
+     * @param params.queryArgs overrides for disambiguating colliding argument names across queries
      * @param params.variables name-value pairs used in querying the configuration
      * @param params.gateway name of the gateway profile
      * @param params.output name of the output file
@@ -23,26 +26,35 @@ module.exports = {
             throw utils.newError(`${gateway.name} gateway details are missing`);
         }
 
-        const query = gql.generate(params.using, params.variables, params.options);
+        let query;
+        if (params.queries && params.queries.length > 0) {
+            const dupes = params.queries.filter((name, index) => params.queries.indexOf(name) !== index);
+            if (dupes.length > 0) {
+                throw utils.newError("duplicate query name(s) in --queries: " + dupes.join(", "));
+            }
+
+            query = gql.generateComposite(params.queries, params.variables, params.options, params.queryArgs, "query");
+        } else {
+            query = gql.generate(params.using, params.variables, params.options, "query");
+        }
+
         const startDate = Date.now();
 
         utils.fine("start time: " + startDate);
         this.export(gateway, query, (data, parts, opContext) => {
             const endDate = Date.now();
             if (params.onExportDataCallback) {
-                params.onExportDataCallback(data, parts, params, opContext);
+                params.onExportDataCallback(data, parts, params, opContext, endDate, startDate);
             } else {
-                onExportDataCallback(data, parts, params, opContext);
+                onExportDataCallback(data, parts, params, opContext, endDate, startDate);
             }
-            utils.fine("end time: " + endDate);
-            utils.fine("operation completed in " + (endDate - startDate) + " milliseconds");
         });
     },
 
     export: function (gateway, query, callback) {
         if (!query.query.startsWith("query")) {
             utils.info("invalid query for export operation", query);
-            throw "invalid query for export operation";
+            throw "export operation works with the GraphQL query fields, but the specified one is a mutation";
         }
 
         utils.info(`exporting from ${gateway.name||gateway.address} gateway`);
@@ -54,6 +66,12 @@ module.exports = {
     },
 
     initParams: function (params, config) {
+        if (params.query !== undefined) {
+            params.using = params.query;
+        } else if (params.using !== undefined) {
+            utils.warn("--using is deprecated, use --query instead");
+        }
+
         params = Object.assign({
             using: "all",
             gateway: "default"
@@ -78,7 +96,7 @@ module.exports = {
             params.variables.policyName = params.variables.policyName || params.variables.name || "?";
 
             const operation = this;
-            params.onExportDataCallback = function (data, parts, params, opContext) {
+            params.onExportDataCallback = function (data, parts, params, opContext, endDate, startDate) {
                 const encassConfigByName = data.data ? data.data.encassConfigByName : null;
                 const policyByName = data.data ? data.data.policyByName : null;
 
@@ -87,7 +105,7 @@ module.exports = {
                         delete data.data.policyByName;
                     }
 
-                    onExportDataCallback(data, parts, params, opContext);
+                    onExportDataCallback(data, parts, params, opContext, endDate, startDate);
                     return;
                 }
 
@@ -100,24 +118,68 @@ module.exports = {
                     return;
                 }
 
-                onExportDataCallback(data, parts, params, opContext);
+                onExportDataCallback(data, parts, params, opContext, endDate, startDate);
             };
         }
 
         return params;
     },
 
+    paramsSchema: {
+        using: "string",
+        query: "string",
+        queries: "array",
+        queryArgs: "opaque",
+        gateway: "string",
+        output: "string",
+        filter: "opaque",
+        options: {
+            bundleDefaultAction: "string",
+            excludeDependencies: "boolean",
+            excludeGoids: "boolean",
+            includePolicyRevisions: "boolean",
+            includeMultipartFields: "boolean",
+            excludeRolesIfRequired: "boolean",
+            mappings: "opaque",
+            logSink: "string"
+        }
+    },
+
     usage: function () {
-        console.log("export --using <query> [--variables.<name> <value>,...] [--gateway <name>]");
+        console.log("export [--query <query>] [--queries <query> <query> ...] [--variables.<name> <value>,...] [--gateway <name>]");
         console.log("  [--output <output-file>]");
-        console.log("  [--filter.by <entity-field-name> --filter.<matching-criteria> <value>,...]");
+        console.log("  [--filter.<section>.<field-name> <matching-criteria> <field-value>,...]");
         console.log("  [--options.<name> <value>,...]");
         console.log();
         console.log("Exports gateway configuration using a specified query. If the query doesn't exist, client tries to generate a query dynamically.");
         console.log("If no query is specified, it will be defaulted to the 'all' query.");
         console.log();
-        console.log("  --using <query>");
+        console.log("  --query <query>");
         console.log("    specify the name of query used to export");
+        console.log("    the query name of a standard query may carry the modes and fields, <query>[:<modes>[:<fields>]]");
+        console.log("      <modes> are comma separated, supported modes are");
+        console.log("        summary, only the summary fields");
+        console.log("        all, all the fields, which is the default");
+        console.log("        dependencies, include the policy dependencies");
+        console.log("        full, same as dependencies, along with the policy revisions when .includePolicyRevisions is true");
+        console.log("        revisions, include the policy revisions; select them inline (from schema v11.2.2) with revisions[<ordinal>;<ordinal>...],");
+        console.log("          0 for the active and -1 for the latest revision, e.g. policies:revisions[0;-1]");
+        console.log("        none, no fields except the ones specified in <fields>");
+        console.log("      <fields> are comma separated field names to be included (+name or name) or excluded (-name)");
+        console.log("      e.g. policies:summary, policies:full,revisions:-folderPath");
+        console.log();
+        console.log("  --queries <query> <query> ...");
+        console.log("    specify two or more query names to be combined into a single composite query, and export using it");
+        console.log("    when two or more of the combined queries declare the same argument name (e.g. $name),");
+        console.log("    the later one(s) are automatically renamed by appending their 1-based position (e.g. $name2)");
+        console.log();
+        console.log("  --queryArgs.<position>.<arg-name> <new-arg-name>");
+        console.log("    override the automatic <arg-name><position> disambiguation for the query at the given");
+        console.log("    1-based position in --queries, either to give it a more meaningful name, or, by pointing");
+        console.log("    it back to a name already used by another query, to deliberately share that argument");
+        console.log();
+        console.log("  (deprecated) --using <query>");
+        console.log("    use --query instead");
         console.log();
         console.log("  --variables.<name> <value>");
         console.log("    specify the name-value pair(s) for the variables section of the query used to export");
@@ -130,11 +192,10 @@ module.exports = {
         console.log("    specify the name of file to capture the exported configuration.");
         console.log("    when skipped, output will be written to the console.");
         console.log();
-        console.log("  --filter.<section>.<field-name> [<matching-criteria>.]<field-value>]");
+        console.log("  --filter.<section>.<field-name> [<matching-criteria>] <field-value>");
         console.log("    use this option to filter the exported entities by one or more fields at section level");
         console.log("    section refers to the plural name of the entity type");
         console.log("    multiple fields used for section-level filtering will be chained together by and-logic");
-        console.log("    use '*' as a section for defining the global level filter; will only be used when no specific filters are defined for a given section");
         console.log("    supported matching criteria are");
         console.log("      eq, equals");
         console.log("      neq, not equals");
@@ -158,6 +219,7 @@ module.exports = {
         console.log("        default mapping action at the bundle level.");
         console.log("      .includePolicyRevisions false|true");
         console.log("        use this option to include policy revisions for the exported service/policy entities.");
+        console.log("        policy dependencies never include the policy revisions.");
         console.log("      .includeMultipartFields false|true");
         console.log("        use this option to include multipart fields (filePartName) so that server module file will be fully exported.");
         console.log("      .excludeRolesIfRequired false|true");
@@ -171,7 +233,7 @@ module.exports = {
     }
 }
 
-function onExportDataCallback(data, parts, params, opContext) {
+function onExportDataCallback(data, parts, params, opContext, endDate, startDate) {
     if (data.data) {
         if (data.errors) utils.warn("errors detected", data.errors);
 
@@ -179,9 +241,12 @@ function onExportDataCallback(data, parts, params, opContext) {
         data = butils.removeDuplicates(data);
         butils.filter(data, params.filter);
         data = utils.extension("post-export").apply(data, opContext);
-        utils.writeResult(params.output, butils.sort(data));
+        const sortedData = butils.sort(data);
+        utils.writeResult(params.output, sortedData);
 
         if (parts) utils.writePartsResult(utils.parentPath(params.output), parts);
+
+        summary.report("export", sortedData, startDate, endDate);
     } else {
         utils.info("unexpected data", data);
     }

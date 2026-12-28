@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Broadcom Inc. and its subsidiaries. All Rights Reserved.
+// Copyright (c) 2026 Broadcom Inc. and its subsidiaries. All Rights Reserved.
 
 const utils = require("./graphman-utils");
 const butils = require("./graphman-bundle");
@@ -10,6 +10,7 @@ module.exports = {
      * @param params
      * @param params.input input bundle file
      * @param params.sections one or more sections of bundle
+     * @param params.filter section specific filters
      * @param params.output output bundle
      */
     run: function (params) {
@@ -50,11 +51,7 @@ module.exports = {
             }
         }
 
-        if (params.filter) {
-            delete params.filter.by;
-            butils.filter(result, params.filter);
-        }
-
+        butils.filter(result, params.filter);
         utils.writeResult(params.output, butils.sort(result));
     },
 
@@ -70,15 +67,27 @@ module.exports = {
         return params;
     },
 
+    paramsSchema: {
+        input: "string",
+        sections: "array",
+        filter: "opaque",
+        output: "string",
+        options: {
+            logSink: "string"
+        }
+    },
+
     usage: function () {
         console.log("slice --input <input-file> [--sections <section> <section>...]");
         console.log("  [--output <output-file>]");
+        console.log("  [--filter.<section>.<field-name> <matching-criteria> <field-value>,...]");
         console.log();
         console.log("Slices the bundle as per the choice.");
         console.log("When similar entities are encountered, entities from the rightmost bundle takes the precedence.");
         console.log();
         console.log("  --input <input-file>");
-        console.log("    specify two or more input bundles file(s)");
+        console.log("    specify the name of input bundle file that contains gateway configuration");
+        console.log("    use '-' to read the bundle from the standard input");
         console.log();
         console.log("  --sections <section> <section> ...");
         console.log("    specify one or more sections of the bundle for inclusion");
@@ -86,11 +95,10 @@ module.exports = {
         console.log("    * is a special section name, used to refer all the sections of a bundle");
         console.log("    use '-' prefix to exclude the section");
         console.log();
-        console.log("  --filter.<section>.<field-name> [<matching-criteria>.]<field-value>]");
+        console.log("  --filter.<section>.<field-name> [<matching-criteria>] <field-value>");
         console.log("    use this option to filter the entities by one or more fields at section level");
         console.log("    section refers to the plural name of the entity type");
         console.log("    multiple fields used for section-level filtering will be chained together by and-logic");
-        console.log("    use '*' as a section for defining the global level filter; will only be used when no specific filters are defined for a given section");
         console.log("    supported matching criteria are");
         console.log("      eq, equals");
         console.log("      neq, not equals");
@@ -103,6 +111,13 @@ module.exports = {
         console.log();
         console.log("  --output <output-file>");
         console.log("    specify the file to capture the combined gateway configuration as bundle");
+        console.log("    when skipped, output will be written to the console.");
+        console.log();
+        console.log("  --options.<name> <value>");
+        console.log("    specify options as name-value pair(s) to customize the operation");
+        console.log("      .logSink stdout|stderr");
+        console.log("        directs the log messages to the chosen sink.");
+        console.log("        use 'stderr' (or .log nolog) when piping the output to another command.");
         console.log();
     }
 }

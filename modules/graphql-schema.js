@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Broadcom Inc. and its subsidiaries. All Rights Reserved.
+// Copyright (c) 2026 Broadcom Inc. and its subsidiaries. All Rights Reserved.
 
 const utils = require("./graphman-utils");
 
@@ -89,15 +89,13 @@ function buildV1(metadata, version, schemaVersion) {
                     metadata.primitiveTypes.push(typeInfo.typeName);
                 } else {
                     utils.fine("  capturing sub-type: " + typeInfo.typeName);
-
-                    if (typeInfo.typeName === "Query" || typeInfo.typeName === "Mutation") {
-                        const existing = metadata.subTypes[typeInfo.typeName];
-                        if (existing) {
-                            typeInfo.fields = existing.fields.concat(typeInfo.fields);
-                        }
+                    const existing = metadata.subTypes[typeInfo.typeName];
+                    if (existing) {
+                        utils.fine("  extending sub-type: " + typeInfo.typeName);
+                        existing.fields = existing.fields.concat(typeInfo.fields);
+                    } else {
+                        metadata.subTypes[typeInfo.typeName] = typeInfo;
                     }
-
-                    metadata.subTypes[typeInfo.typeName] = typeInfo;
                 }
             });
         }
@@ -112,6 +110,29 @@ function buildV1(metadata, version, schemaVersion) {
 
     reqSubTypes["Query"] = metadata.subTypes["Query"];
 
+    // standard mutations are supported from the schema v11.2.2 onwards,
+    // so the mutation details are captured for those schemas only
+    const mutationFields = [];
+    if (utils.isSchemaVersionAtLeast(schemaVersion, utils.STANDARD_MUTATIONS_SINCE)) {
+        reqSubTypes["Mutation"] = metadata.subTypes["Mutation"];
+        mutationFields.push(...reqSubTypes["Mutation"].fields);
+    }
+
+    // retain only the *PartialInput types used by update*/delete* mutations, and the *RefInput type
+    // of their "ref" field (nothing deeper), so 'describe' can surface the ref shape
+    mutationFields.forEach(fieldInfo => {
+        const inputArg = fieldInfo.args && fieldInfo.args.find(arg => arg.name === "input");
+        const inputTypeName = inputArg && bareTypeName(inputArg.dataType);
+        const inputTypeInfo = inputTypeName && metadata.subTypes[inputTypeName];
+
+        if (inputTypeInfo && inputTypeName.endsWith("PartialInput") && !reqSubTypes[inputTypeName]) {
+            reqSubTypes[inputTypeName] = inputTypeInfo;
+            const refField = inputTypeInfo.fields.find(f => f.name === "ref");
+            const refTypeInfo = refField && metadata.subTypes[bareTypeName(refField.dataType)];
+            if (refTypeInfo) reqSubTypes[refTypeInfo.typeName] = refTypeInfo;
+        }
+    });
+
     Object.entries(metadata.types).forEach(([key, typeInfo]) => {
         inspectTypeFields(metadata, typeInfo, (fieldInfo, subTypeInfo) => {
             if (!reqSubTypes[subTypeInfo.typeName]) {
@@ -123,9 +144,14 @@ function buildV1(metadata, version, schemaVersion) {
         });
     });
 
-    // promote the required sub-types as main types
+    // promote the required sub-types as main types, and merge extend-style
+    // sub-types (e.g. "extend type X { ... }") into any already known main type
     Object.entries(metadata.subTypes).forEach(([key, typeInfo]) => {
-        if (!reqSubTypes[key]) {
+        const existing = metadata.types[key];
+        if (existing) {
+            utils.fine("  extending type: " + typeInfo.typeName);
+            existing.fields = existing.fields.concat(typeInfo.fields);
+        } else if (!reqSubTypes[key]) {
             utils.fine("  ignoring sub-type: " + typeInfo.typeName);
         } else {
             utils.fine("  promoting sub-type: " + typeInfo.typeName);
@@ -133,12 +159,14 @@ function buildV1(metadata, version, schemaVersion) {
         }
     });
 
-    // sort the fields in Query sub-type
-    metadata.subTypes["Query"].fields.sort((a, b) => {
+    // sort the fields in Query and Mutation sub-types
+    const byName = (a, b) => {
         if (a.name < b.name) return -1;
         else if (a.name > b.name) return 1;
         else return 0;
-    });
+    };
+    metadata.subTypes["Query"].fields.sort(byName);
+    metadata.subTypes["Mutation"].fields.sort(byName);
 
     delete metadata.subTypes;
     delete metadata.processedFiles;
@@ -187,7 +215,9 @@ function parseSchemaFile(file, onTypeCallback) {
     const ref = {
         tInfo: null, //type-info
         mlcInfo: {}, // multi-line comment-info
-        mlc: false
+        mlc: false,
+        pendingFieldText: "", // buffers a field declaration whose args span multiple lines
+        pendingParenDepth: 0
     };
 
     for (const line of lines) {
@@ -201,20 +231,53 @@ function parseSchemaFile(file, onTypeCallback) {
 
         if (!ref.tInfo) {
             captureTypeInfoIfMatches(line, ref);
-        } else {
-            captureFieldInfoIfMatches(line, ref);
+        }
 
-            if (line.indexOf('}') !== -1) { // type definition ends
-                if (ref.tInfo) {
-                    ref.tInfo.excludedFields = normalizeFilteredFields(ref.tInfo.excludedFields, "-", ref.tInfo);
-                    ref.tInfo.includedFields = normalizeFilteredFields(ref.tInfo.includedFields, "+", ref.tInfo);
-                    onTypeCallback(ref.tInfo);
-                    ref.tInfo = null;
-                    ref.mlcInfo = {};
-                }
-            }
+        if (ref.tInfo) { // covers both multi-line blocks and ones that fit on a single line
+            const fieldText = bufferFieldLine(line, ref);
+            if (fieldText !== null) captureFieldInfoIfMatches(fieldText, ref);
+            finalizeTypeInfoIfClosed(line, ref, onTypeCallback);
         }
     }
+}
+
+/**
+ * Buffers a field declaration until any argument-list parens it opens are balanced, so a field
+ * whose arguments are spread across multiple lines (e.g. deleteServerModuleFiles) is captured as
+ * one logical line instead of being mis-parsed piecemeal, line by line.
+ */
+function bufferFieldLine(line, ref) {
+    const content = stripTrailingComment(line);
+    ref.pendingParenDepth += countChar(content, '(') - countChar(content, ')');
+    ref.pendingFieldText += (ref.pendingFieldText ? " " : "") + content;
+
+    if (ref.pendingParenDepth > 0) return null; // arg list still open, keep buffering
+
+    const fieldText = ref.pendingFieldText;
+    ref.pendingFieldText = "";
+    ref.pendingParenDepth = 0;
+    return fieldText;
+}
+
+function countChar(text, ch) {
+    let count = 0;
+    for (const c of text) if (c === ch) count++;
+    return count;
+}
+
+function finalizeTypeInfoIfClosed(line, ref, onTypeCallback) {
+    if (stripTrailingComment(line).indexOf('}') === -1) return; // type definition doesn't end on this line
+
+    ref.tInfo.excludedFields = normalizeFilteredFields(ref.tInfo.excludedFields, "-", ref.tInfo);
+    ref.tInfo.includedFields = normalizeFilteredFields(ref.tInfo.includedFields, "+", ref.tInfo);
+    onTypeCallback(ref.tInfo);
+    ref.tInfo = null;
+    ref.mlcInfo = {};
+}
+
+function stripTrailingComment(line) {
+    const index = line.indexOf('#');
+    return index === -1 ? line : line.substring(0, index);
 }
 
 function isMultiLineComment(line) {
@@ -235,7 +298,7 @@ function captureMultiLineCommentInfo(line, ref) {
 }
 
 function captureTypeInfoIfMatches(line, ref) {
-    const match = line.match(/(type|enum|interface)\s+(\w+)/);
+    const match = line.match(/(type|enum|interface|input)\s+(\w+)/);
     if (match) {
         ref.tInfo = {category: match[1], typeName: match[2], fields: []};
         ref.tInfo.isL7Entity = ref.mlcInfo["is-l7-entity"];
@@ -260,10 +323,13 @@ function captureTypeInfoIfMatches(line, ref) {
 }
 
 function captureFieldInfoIfMatches(line, ref) {
-    const match = line.match(/\s+(\w+)\s*([(][^)]+[)])?\s*[:]\s*[\[]?(\w+)/); // field declaration, <field-name>: <field-type>
-    if (match) {
+    const content = stripTrailingComment(line);
+    // field declaration, <field-name>(<args>): <field-type>; the args group tolerates one level of
+    // nested parens, e.g. an inline "@deprecated(reason: \"...\")" directive on one of the arguments
+    const fieldPattern = /\s+(\w+)\s*([(](?:[^()]|[(][^()]*[)])*[)])?\s*[:]\s*[\[]?(\w+)/g;
+    Array.from(content.matchAll(fieldPattern)).forEach(match => {
         ref.tInfo.fields.push({name: match[1], dataType: match[3].trim(), args: match[2] ? extractFieldArgs(match[2]) : undefined});
-    }
+    });
 }
 
 function extractFieldArgs(text) {
@@ -315,6 +381,11 @@ function inspectTypeFields(metadata, typeInfo, callback) {
             }
         }
     }
+}
+
+function bareTypeName(dataType) {
+    const match = dataType.match(/\w+/);
+    return match ? match[0] : dataType;
 }
 
 function camelCaseNames(typeName) {
