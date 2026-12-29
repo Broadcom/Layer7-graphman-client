@@ -76,26 +76,10 @@ function isMutationBasedQuery(path) {
 }
 
 function availableQueries(callback) {
-    const queries = [];
-    const paths = utils.queryDirs(graphman.configuration().schemaVersion);
+    const schemaVersion = graphman.configuration().schemaVersion;
 
-    paths.forEach(path => {
-        if (utils.existsFile(path)) availableQueriesIn(path, (name, isMutation) => {
-            if (!queries.includes(name)) {
-                callback(name, isMutation);
-                queries.push(name);
-            }
-        });
-    });
-}
-
-function availableQueriesIn(path, callback) {
-    utils.listDir(path).forEach(item => {
-        if (item.endsWith(".json")) {
-            const name = item.substring(0, item.length - 5);
-            const isMutation = isMutationBasedQuery(utils.path(path, name + ".gql"));
-            callback(name, isMutation);
-        }
+    utils.customQueryNames(schemaVersion).forEach(name => {
+        callback(name, isMutationBasedQuery(utils.queryFile(name + ".gql", schemaVersion)));
     });
 }
 

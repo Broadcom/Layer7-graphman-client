@@ -164,6 +164,43 @@ module.exports = {
         return path ? this.path(path, query) : this.path(paths[0], query);
     },
 
+    /**
+     * Checks if a custom query is defined for the name, i.e. a <name>.gql (or an optional companion <name>.json) is available.
+     */
+    isCustomQuery: function (name, schemaVersion) {
+        return this.existsFile(this.queryFile(name + ".json", schemaVersion)) ||
+            this.existsFile(this.queryFile(name + ".gql", schemaVersion));
+    },
+
+    /**
+     * Loads the definition of a custom query: the optional <name>.json wins when available,
+     * otherwise the definition is derived from <name>.gql. Returns undefined if the query is not defined.
+     */
+    readCustomQuery: function (name, schemaVersion) {
+        const jsonFile = this.queryFile(name + ".json", schemaVersion);
+        if (this.existsFile(jsonFile)) return this.readFile(jsonFile);
+
+        return this.existsFile(this.queryFile(name + ".gql", schemaVersion)) ?
+            {query: "{{" + name + ".gql}}", variables: {}} : undefined;
+    },
+
+    /**
+     * Lists the names of the custom queries, defined by .gql files or by the optional .json files, across the query directories.
+     */
+    customQueryNames: function (schemaVersion) {
+        const names = [];
+        this.queryDirs(schemaVersion).forEach(dir => {
+            if (!this.existsFile(dir)) return;
+            this.listDir(dir).forEach(item => {
+                const ext = item.endsWith(".gql") ? ".gql" : item.endsWith(".json") ? ".json" : null;
+                if (!ext || !this.isFile(this.path(dir, item))) return;
+                const name = item.substring(0, item.length - ext.length);
+                if (!names.includes(name)) names.push(name);
+            });
+        });
+        return names;
+    },
+
     isDirectory: function (fd) {
         const stat = fs.statSync(fd);
         return stat && stat.isDirectory();

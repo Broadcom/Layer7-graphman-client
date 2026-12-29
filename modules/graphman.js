@@ -157,15 +157,10 @@ module.exports = {
         const regex = "^" + pattern.replaceAll("*", ".*") + "$";
         const result = [];
 
-        utils.queryDirs(this.configuration().schemaVersion).forEach(path => {
-            if (utils.existsFile(path)) utils.listDir(path).forEach(item => {
-                if (utils.isFile(utils.path(path, item)) && item.endsWith(".json")) {
-                    const queryName = item.substring(0, item.length - 5);
-                    if (queryName.match(regex) && !result.includes(queryName)) {
-                        result.push(queryName);
-                    }
-                }
-            });
+        utils.customQueryNames(this.configuration().schemaVersion).forEach(queryName => {
+            if (queryName.match(regex) && !result.includes(queryName)) {
+                result.push(queryName);
+            }
         });
 
         this.queryFieldNamesByPattern(pattern).forEach(item => {

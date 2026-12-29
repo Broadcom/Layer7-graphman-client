@@ -82,6 +82,8 @@ The example queries included listed below illustrate how to query for each subse
 2. plansCWPs.gql
 3. myFramework.gql
 
+A query is defined by its .gql file alone; an optional .json file with the same name can supply default variables. Fields a custom query returns that are not entities are retained as is in the export output; they are informational, and explode, combine, diff and import do not process them.
+
 The creation of these specific queries avoid the manual isolation described in the basic example and make the creation of these repos more repeatable.
 
 To further remove any overlap, use the graphman diff command as documented in the graphman-client Readme.
