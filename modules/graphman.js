@@ -15,20 +15,6 @@ const SUPPORTED_OPERATIONS = [
 ];
 
 const SUPPORTED_EXTENSIONS = ["pre-request", "post-export", "pre-import", "post-revise", "post-renew", "multiline-text-diff", "policy-code-validator", "https-proxy"];
-const SCHEMA_FEATURE_LIST = {
-    "v11.2.3": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.2.2": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.2.1": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.2.0": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.1.5": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.1.4": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.1.3": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.1.2": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.1.00": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.1.1": ["mappings", "mappings-source", "policy-as-code"],
-    "v11.0.00-CR03": ["mappings", "mappings-source"]
-}
-
 // bundleDefaultAction is intentionally excluded: the client uses it for bundle processing (including a client-only
 // DELETE value), so it is not forwarded as a request-level option.
 const SUPPORTED_REQUEST_LEVEL_OPTIONS = [
@@ -55,7 +41,10 @@ const utils = require("./graphman-utils");
 const SCHEMA_FEATURE_SINCE = {
     "standard-mutations": utils.STANDARD_MUTATIONS_SINCE,
     "revisions-selector": utils.REVISIONS_SELECTOR_SINCE,
-    "request-options-extension": utils.REQUEST_OPTIONS_EXTENSION_SINCE
+    "request-options-extension": utils.REQUEST_OPTIONS_EXTENSION_SINCE,
+    // available in every schema the client ships (v11.1.1 onwards)
+    "mappings-source": "v11.1.1",
+    "policy-as-code": "v11.1.1"
 }
 const hutils = require("./http-utils");
 const gqlschema = require("./graphql-schema");
@@ -231,12 +220,8 @@ module.exports = {
     },
 
     supportsFeature: function (featureName) {
-        if (SCHEMA_FEATURE_SINCE[featureName]) {
-            return utils.isSchemaVersionAtLeast(this.loadedConfig.schemaVersion, SCHEMA_FEATURE_SINCE[featureName]);
-        }
-
-        const list = SCHEMA_FEATURE_LIST[this.loadedConfig.schemaVersion]||[];
-        return list.includes(featureName);
+        const since = SCHEMA_FEATURE_SINCE[featureName];
+        return since ? utils.isSchemaVersionAtLeast(this.loadedConfig.schemaVersion, since) : false;
     },
 
     supportedOperations: function () {
