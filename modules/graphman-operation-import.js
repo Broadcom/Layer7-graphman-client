@@ -71,7 +71,7 @@ module.exports = {
 
         const request = graphman.request(gateway, query.options);
         delete query.options;
-        request.body = query;
+        graphman.attachBody(request, query);
 
         if (isPartsNeeded(inputBundle)) {
             const boundary = "--------" + Date.now();

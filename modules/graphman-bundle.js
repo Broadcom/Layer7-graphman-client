@@ -49,9 +49,9 @@ module.exports = {
 
         Object.keys(bundle)
             .sort()
-            .filter(key => Array.isArray(bundle[key]))
+            .filter(key => key !== "properties")
             .forEach(key => {
-                const typeInfo = graphman.typeInfoByPluralName(key);
+                const typeInfo = Array.isArray(bundle[key]) ? graphman.typeInfoByPluralName(key) : null;
                 if (typeInfo) {
                     sorted[key] = bundle[key].sort((left, right) => {
                         const lname = this.entityName(left, typeInfo);
@@ -61,8 +61,8 @@ module.exports = {
                         else if (lname > rname) return 1;
                         else return 0;
                     });
-                } else if (key !== "properties") {
-                    utils.warn("unknown entities, " + key);
+                } else {
+                    // non-entity fields are retained as is
                     sorted[key] = bundle[key];
                 }
             });
@@ -191,7 +191,7 @@ module.exports = {
         if (!filter.by) {
             const predicates = filterer.buildPredicates(filter);
             this.forEach(bundle, (_section, _entities, typeInfo) =>
-                filterer.filterEntities(bundle, typeInfo, predicates));
+                filterer.filterEntities(bundle, typeInfo, predicates), () => {});
             return;
         }
 
@@ -574,6 +574,10 @@ let exportSanitizer = function () {
                     }
                 }
             } else if (key === 'properties') {
+                result[key] = obj[key];
+            } else if (!dependencies) {
+                // non-entity fields (e.g. of the custom queries) are retained as is
+                utils.info(`retaining non-entity field ${key}`);
                 result[key] = obj[key];
             } else {
                 utils.warn(`unrecognized key (${key}) with the bundle`);

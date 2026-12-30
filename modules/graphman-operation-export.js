@@ -61,7 +61,7 @@ module.exports = {
         const opContext = utils.buildOperationContext("export", gateway, query.options);
         const request = graphman.request(gateway, query.options);
         delete query.options;
-        request.body = query;
+        graphman.attachBody(request, query);
         graphman.invoke(request, opContext, callback);
     },
 

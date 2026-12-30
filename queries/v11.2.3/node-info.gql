@@ -1,0 +1,17 @@
+query nodeInfo {
+  nodeInfo {
+    nodeId
+    name
+    productName
+    productVersion {
+      formalString
+      longString
+      shortString
+      major
+      minor
+      subMinor
+      buildNumber
+      buildDate
+    }
+  }
+}

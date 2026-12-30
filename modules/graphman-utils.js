@@ -11,6 +11,7 @@ const SCHEMA_METADATA_FILE = "metadata.json";
 const POLICY_SCHEMA_FILE = "policy-code-schema.json";
 const STANDARD_MUTATIONS_SINCE = "v11.2.2";
 const REVISIONS_SELECTOR_SINCE = "v11.2.2";
+const REQUEST_OPTIONS_EXTENSION_SINCE = "v11.2.3";
 
 const NONE_LEVEL = 0;
 const WARN_LEVEL = 1;
@@ -39,6 +40,7 @@ class GraphmanOperationError extends Error {
 module.exports = {
     STANDARD_MUTATIONS_SINCE: STANDARD_MUTATIONS_SINCE,
     REVISIONS_SELECTOR_SINCE: REVISIONS_SELECTOR_SINCE,
+    REQUEST_OPTIONS_EXTENSION_SINCE: REQUEST_OPTIONS_EXTENSION_SINCE,
 
     /**
      * Compares schema versions like v11.2.2, v11.1.00 or v11.0.00-CR03 by their numeric parts.
@@ -162,6 +164,43 @@ module.exports = {
         const paths = this.queryDirs(schemaVersion);
         const path = paths.find(item => this.existsFile(this.path(item, query)));
         return path ? this.path(path, query) : this.path(paths[0], query);
+    },
+
+    /**
+     * Checks if a custom query is defined for the name, i.e. a <name>.gql (or an optional companion <name>.json) is available.
+     */
+    isCustomQuery: function (name, schemaVersion) {
+        return this.existsFile(this.queryFile(name + ".json", schemaVersion)) ||
+            this.existsFile(this.queryFile(name + ".gql", schemaVersion));
+    },
+
+    /**
+     * Loads the definition of a custom query: the optional <name>.json wins when available,
+     * otherwise the definition is derived from <name>.gql. Returns undefined if the query is not defined.
+     */
+    readCustomQuery: function (name, schemaVersion) {
+        const jsonFile = this.queryFile(name + ".json", schemaVersion);
+        if (this.existsFile(jsonFile)) return this.readFile(jsonFile);
+
+        return this.existsFile(this.queryFile(name + ".gql", schemaVersion)) ?
+            {query: "{{" + name + ".gql}}", variables: {}} : undefined;
+    },
+
+    /**
+     * Lists the names of the custom queries, defined by .gql files or by the optional .json files, across the query directories.
+     */
+    customQueryNames: function (schemaVersion) {
+        const names = [];
+        this.queryDirs(schemaVersion).forEach(dir => {
+            if (!this.existsFile(dir)) return;
+            this.listDir(dir).forEach(item => {
+                const ext = item.endsWith(".gql") ? ".gql" : item.endsWith(".json") ? ".json" : null;
+                if (!ext || !this.isFile(this.path(dir, item))) return;
+                const name = item.substring(0, item.length - ext.length);
+                if (!names.includes(name)) names.push(name);
+            });
+        });
+        return names;
     },
 
     isDirectory: function (fd) {

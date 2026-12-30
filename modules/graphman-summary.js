@@ -19,7 +19,7 @@ module.exports = {
         butils.forEach(bundle || {}, (key, entities) => {
             sections[key] = entities.length;
             totalEntities += entities.length;
-        });
+        }, () => {}); // non-entity fields are neither counted nor reported
 
         return {
             operation: operation,

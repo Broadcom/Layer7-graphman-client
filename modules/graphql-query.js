@@ -16,9 +16,7 @@ module.exports = {
      */
     generate: function (query, variables, options, kind, composing) {
         const [queryPrefix, querySuffix] = splitOnFirst(query, ":");
-        const queryFilename = utils.queryFile(queryPrefix + ".json", graphman.configuration().schemaVersion);
-        const gql = utils.existsFile(queryFilename) ?
-            utils.readFile(queryFilename) :
+        const gql = utils.readCustomQuery(queryPrefix, graphman.configuration().schemaVersion) ||
             buildGraphQL(queryPrefix, querySuffix, kind);
 
         gql.variables = Object.assign(gql.variables || {}, variables);
@@ -93,7 +91,7 @@ module.exports = {
     generateComposite: function (queryNames, variables, options, queryArgOverrides, kind) {
         queryNames.forEach(name => {
             const prefix = splitOnFirst(name, ":")[0];
-            if (utils.existsFile(utils.queryFile(prefix + ".json", graphman.configuration().schemaVersion))) {
+            if (utils.isCustomQuery(prefix, graphman.configuration().schemaVersion)) {
                 throw utils.newError(`'${prefix}' is a predefined query/mutation and cannot be used in a composite; only the standard queries/mutations can be combined`);
             }
         });
