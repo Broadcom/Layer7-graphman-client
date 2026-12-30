@@ -11,6 +11,7 @@ const SCHEMA_METADATA_FILE = "metadata.json";
 const POLICY_SCHEMA_FILE = "policy-code-schema.json";
 const STANDARD_MUTATIONS_SINCE = "v11.2.2";
 const REVISIONS_SELECTOR_SINCE = "v11.2.2";
+const REQUEST_OPTIONS_EXTENSION_SINCE = "v11.2.3";
 
 const NONE_LEVEL = 0;
 const WARN_LEVEL = 1;
@@ -39,6 +40,7 @@ class GraphmanOperationError extends Error {
 module.exports = {
     STANDARD_MUTATIONS_SINCE: STANDARD_MUTATIONS_SINCE,
     REVISIONS_SELECTOR_SINCE: REVISIONS_SELECTOR_SINCE,
+    REQUEST_OPTIONS_EXTENSION_SINCE: REQUEST_OPTIONS_EXTENSION_SINCE,
 
     /**
      * Compares schema versions like v11.2.2, v11.1.00 or v11.0.00-CR03 by their numeric parts.

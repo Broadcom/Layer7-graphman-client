@@ -29,11 +29,24 @@ const SCHEMA_FEATURE_LIST = {
     "v11.0.00-CR03": ["mappings", "mappings-source"]
 }
 
+// bundleDefaultAction is intentionally excluded: the client uses it for bundle processing (including a client-only
+// DELETE value), so it is not forwarded as a request-level option.
 const SUPPORTED_REQUEST_LEVEL_OPTIONS = [
+    // mutation options
     "test", "activate", "comment",
     "forceAdminPasswordReset", "forceDelete", "replaceAllMatchingCertChain",
     "migratePolicyRevisions", "override.replaceRoleAssignees", "override.replaceUserGroupMemberships",
-    "deleteEmptyParentFolders"
+    "deleteEmptyParentFolders",
+    "mutationErrorsStrategy", "deletionStrategy", "forceMutation", "checkEntityVersion", "checkEntityUse",
+    "override.replaceRoleAssignments",
+    // query options
+    "queryErrorsStrategy", "suppressQueryIntermediateErrors", "includeHiddenClusterProperties",
+    "includeCapabilities", "includeFQRefNames", "includeLdapUsers", "includeLdapGroups",
+    "ldapUserCount", "ldapGroupCount",
+    "policyAsCode.serializeDefaultFields", "policyAsCode.serializeAsObjectAlways",
+    "bundleMappingsLevel", "includeBundleReferences", "includeDependencyGraph",
+    // common options
+    "includeNulls", "encryptSecrets"
 ];
 
 const utils = require("./graphman-utils");
@@ -41,7 +54,8 @@ const utils = require("./graphman-utils");
 // features that are available from the given schema version onwards
 const SCHEMA_FEATURE_SINCE = {
     "standard-mutations": utils.STANDARD_MUTATIONS_SINCE,
-    "revisions-selector": utils.REVISIONS_SELECTOR_SINCE
+    "revisions-selector": utils.REVISIONS_SELECTOR_SINCE,
+    "request-options-extension": utils.REQUEST_OPTIONS_EXTENSION_SINCE
 }
 const hutils = require("./http-utils");
 const gqlschema = require("./graphql-schema");
@@ -264,13 +278,25 @@ module.exports = {
             body: {}
         };
 
+        // from v11.2.3 onwards the options travel in the request body (extensions.options), see attachBody
+        const useExtensions = this.supportsFeature("request-options-extension");
+        const requestOptions = {};
         let queryString = "";
         for (const rkey of SUPPORTED_REQUEST_LEVEL_OPTIONS) {
             const tokens = rkey.split('.');
             const key = tokens.length <= 1 ? rkey : tokens[0] + tokens.slice(1).map(item => pascalCasing(item)).join();
-            if (options.hasOwnProperty(key) && options[key] !== null) {
-                queryString += "&" + rkey + "=" + encodeURIComponent(options[key]);
+            if (options.hasOwnProperty(key) && options[key] !== null && options[key] !== undefined) {
+                if (useExtensions) {
+                    // server option name has no "override." prefix; other dotted names (policyAsCode.*) are kept
+                    requestOptions[tokens[0] === "override" ? tokens.slice(1).join('.') : rkey] = options[key];
+                } else {
+                    queryString += "&" + rkey + "=" + encodeURIComponent(options[key]);
+                }
             }
+        }
+
+        if (Object.keys(requestOptions).length > 0) {
+            req.requestOptions = requestOptions;
         }
 
         if (queryString.length > 0) {
@@ -295,6 +321,23 @@ module.exports = {
 
         req.minVersion = req.maxVersion = gateway.tlsProtocol || "TLSv1.2";
         return req;
+    },
+
+    /**
+     * Sets the graphql payload as the request body, adding the request-level options
+     * under extensions.options when the schema version supports it.
+     * @param request http request object prepared by request()
+     * @param query graphql payload {query, variables}
+     */
+    attachBody: function (request, query) {
+        const requestOptions = request.requestOptions;
+        delete request.requestOptions;
+        request.body = query;
+        if (requestOptions && Object.keys(requestOptions).length > 0) {
+            const extensions = Object.assign({}, query.extensions);
+            extensions.options = Object.assign({}, extensions.options, requestOptions);
+            query.extensions = extensions;
+        }
     },
 
     /**
